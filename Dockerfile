@@ -12,5 +12,5 @@ COPY . .
 # Expose port (Railway injects PORT env var)
 EXPOSE 8000
 
-# Run with uvicorn — use shell form so $PORT is expanded
-CMD uvicorn app.main:app --host 0.0.0.0 --port ${PORT:-8000}
+# Run with uvicorn — ensure $PORT is expanded by a shell
+CMD ["sh", "-c", "uvicorn app.main:app --host 0.0.0.0 --port ${PORT:-8000}"]
