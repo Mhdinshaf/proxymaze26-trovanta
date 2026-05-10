@@ -13,7 +13,7 @@ from __future__ import annotations
 
 from app.config import ALERT_THRESHOLD
 from app.state import Alert, AppState
-from app.utils import generate_alert_id, utc_now
+from app.utils import calculate_failure_rate, generate_alert_id, utc_now
 
 
 def evaluate_alerts(state: AppState) -> tuple[str | None, Alert | None]:
@@ -37,9 +37,10 @@ def evaluate_alerts(state: AppState) -> tuple[str | None, Alert | None]:
         pid for pid, p in state.proxies.items() if p.status == "down"
     ]
     down_count = len(down_ids)
-    failure_rate = down_count / total
+    failure_ratio = down_count / total
+    failure_rate = calculate_failure_rate(down_count, total)
 
-    if failure_rate >= ALERT_THRESHOLD:
+    if failure_ratio >= ALERT_THRESHOLD:
         # Breach condition
         if state.active_alert is None:
             # Fire new alert
@@ -70,7 +71,7 @@ def _fire_new(
     alert = Alert(
         alert_id=generate_alert_id(),
         status="active",
-        failure_rate=round(failure_rate, 4),
+        failure_rate=failure_rate,
         total_proxies=total,
         failed_proxies=down_count,
         failed_proxy_ids=sorted(down_ids),
@@ -88,11 +89,5 @@ def _resolve_active(state: AppState) -> tuple[str, Alert]:
     assert alert is not None
     alert.status = "resolved"
     alert.resolved_at = utc_now()
-    # Update final failed state to reflect current pool
-    down_ids = [pid for pid, p in state.proxies.items() if p.status == "down"]
-    alert.failed_proxies = len(down_ids)
-    alert.failed_proxy_ids = sorted(down_ids)
-    if len(state.proxies) > 0:
-        alert.failure_rate = round(len(down_ids) / len(state.proxies), 4)
     state.active_alert = None
     return "alert.resolved", alert

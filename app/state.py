@@ -73,7 +73,7 @@ class AppState:
 
     Attributes:
         lock: asyncio.Lock guarding all mutations.
-        config_changed: asyncio.Event to wake the monitor loop on config changes.
+        config_changed: asyncio.Event to wake the monitor loop on config/pool changes.
         check_interval_seconds: Current monitoring cadence.
         request_timeout_ms: Current HTTP probe timeout.
         proxies: Ordered dict of proxy_id -> ProxyEntry.

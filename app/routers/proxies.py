@@ -20,7 +20,7 @@ from app.models import (
     ProxySummary,
 )
 from app.state import ProxyEntry, app_state
-from app.utils import extract_proxy_id
+from app.utils import calculate_failure_rate, extract_proxy_id
 
 router = APIRouter()
 
@@ -45,6 +45,8 @@ async def load_proxies(body: ProxiesRequest):
 
             accepted.append(ProxyAccepted(id=pid, url=url, status=app_state.proxies[pid].status))
 
+        # Wake the monitor so new proxies are checked immediately
+        app_state.config_changed.set()
         return ProxiesAcceptedResponse(accepted=len(accepted), proxies=accepted)
 
 
@@ -56,7 +58,7 @@ async def get_proxies():
         total = len(proxies)
         up_count = sum(1 for p in proxies if p.status == "up")
         down_count = sum(1 for p in proxies if p.status == "down")
-        failure_rate = (down_count / total) if total > 0 else 0.0
+        failure_rate = calculate_failure_rate(down_count, total)
 
         proxy_list = [
             ProxySummary(
@@ -73,7 +75,7 @@ async def get_proxies():
             total=total,
             up=up_count,
             down=down_count,
-            failure_rate=round(failure_rate, 4),
+            failure_rate=failure_rate,
             proxies=proxy_list,
         )
 
@@ -124,4 +126,6 @@ async def delete_proxies():
     """Clear the proxy pool. Alerts are preserved."""
     async with app_state.lock:
         app_state.proxies.clear()
+        # Wake the monitor so alert resolution happens promptly
+        app_state.config_changed.set()
     return Response(status_code=204)

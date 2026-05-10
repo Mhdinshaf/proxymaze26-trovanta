@@ -29,26 +29,9 @@ logger = logging.getLogger(__name__)
 async def run_monitor(state: AppState) -> None:
     """
     Main monitoring loop. Runs until cancelled.
-    Wakes up every check_interval_seconds, or immediately on config change.
+    Wakes up every check_interval_seconds, or immediately on state change.
     """
     while True:
-        # Wait for the configured interval, but wake early on config change
-        async with state.lock:
-            interval = state.check_interval_seconds
-
-        try:
-            # Wait for either the interval to elapse or config_changed to fire
-            state.config_changed.clear()
-            await asyncio.wait_for(
-                state.config_changed.wait(),
-                timeout=interval,
-            )
-            # Config changed — restart the loop with new interval
-            logger.info("Config changed — restarting monitor cycle")
-        except asyncio.TimeoutError:
-            # Normal interval elapsed — proceed with check
-            pass
-
         # Snapshot proxies to check
         async with state.lock:
             to_check = list(state.proxies.values())
@@ -90,6 +73,21 @@ async def run_monitor(state: AppState) -> None:
         # Deliver webhook event outside the lock
         if event_type and alert:
             await deliver_event(state, event_type, alert)
+
+        # Wait for the configured interval, but wake early on config/pool change
+        async with state.lock:
+            interval = state.check_interval_seconds
+
+        try:
+            await asyncio.wait_for(
+                state.config_changed.wait(),
+                timeout=interval,
+            )
+            logger.info("Monitor wakeup signal received")
+        except asyncio.TimeoutError:
+            pass
+        finally:
+            state.config_changed.clear()
 
 
 async def _probe_all(

@@ -97,7 +97,8 @@ def _build_slack_payload(event_type: str, alert: Alert, integ: Integration) -> d
     """Build Slack-formatted payload per bonus spec."""
     if event_type == "alert.fired":
         color = "#FF0000"
-        text = f"🚨 Alert Fired: {alert.message}"
+        title = "🚨 Alert Fired"
+        text = f"{alert.message}"
         fields = [
             {"title": "Alert ID", "value": alert.alert_id},
             {"title": "Failure Rate", "value": str(alert.failure_rate)},
@@ -109,7 +110,8 @@ def _build_slack_payload(event_type: str, alert: Alert, integ: Integration) -> d
         ts = unix_epoch(alert.fired_at)
     else:
         color = "#00FF00"
-        text = f"✅ Alert Resolved: {alert.alert_id}"
+        title = "✅ Alert Resolved"
+        text = f"Alert {alert.alert_id} has been resolved."
         fields = [
             {"title": "Alert ID", "value": alert.alert_id},
             {"title": "Failure Rate", "value": str(alert.failure_rate)},
@@ -122,7 +124,26 @@ def _build_slack_payload(event_type: str, alert: Alert, integ: Integration) -> d
 
     return {
         "username": integ.username,
-        "text": text,
+        "text": f"{title}: {text}",
+        "blocks": [
+            {"type": "header", "text": {"type": "plain_text", "text": title}},
+            {"type": "section", "text": {"type": "mrkdwn", "text": text}},
+            {
+                "type": "section",
+                "fields": [
+                    {"type": "mrkdwn", "text": f"*Alert ID*\n{alert.alert_id}"},
+                    {"type": "mrkdwn", "text": f"*Failure Rate*\n{alert.failure_rate}"},
+                    {"type": "mrkdwn", "text": f"*Failed Proxies*\n{alert.failed_proxies}"},
+                    {"type": "mrkdwn", "text": f"*Threshold*\n{alert.threshold}"},
+                    {"type": "mrkdwn", "text": f"*Failed IDs*\n{', '.join(alert.failed_proxy_ids)}"},
+                    {"type": "mrkdwn", "text": f"*Fired At*\n{alert.fired_at}"},
+                ],
+            },
+            {
+                "type": "context",
+                "elements": [{"type": "mrkdwn", "text": "ProxyMaze Alert System"}],
+            },
+        ],
         "attachments": [
             {
                 "color": color,
@@ -140,6 +161,7 @@ def _build_discord_payload(event_type: str, alert: Alert, integ: Integration) ->
         color = 16711680  # Red: 0xFF0000
         title = "🚨 Alert Fired"
         description = alert.message
+        timestamp = alert.fired_at
         fields = [
             {"name": "Alert ID", "value": alert.alert_id, "inline": True},
             {"name": "Failure Rate", "value": str(alert.failure_rate), "inline": True},
@@ -151,6 +173,7 @@ def _build_discord_payload(event_type: str, alert: Alert, integ: Integration) ->
         color = 65280  # Green: 0x00FF00
         title = "✅ Alert Resolved"
         description = f"Alert {alert.alert_id} has been resolved."
+        timestamp = alert.resolved_at or alert.fired_at
         fields = [
             {"name": "Alert ID", "value": alert.alert_id, "inline": True},
             {"name": "Failure Rate", "value": str(alert.failure_rate), "inline": True},
@@ -160,12 +183,14 @@ def _build_discord_payload(event_type: str, alert: Alert, integ: Integration) ->
         ]
 
     return {
+        "username": integ.username,
         "embeds": [
             {
                 "title": title,
                 "description": description,
                 "color": color,
                 "fields": fields,
+                "timestamp": timestamp,
                 "footer": {"text": "ProxyMaze Alert System"},
             }
         ],

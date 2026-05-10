@@ -22,6 +22,13 @@ def unix_epoch(iso_str: str) -> int:
     return int(dt.timestamp())
 
 
+def calculate_failure_rate(down_count: int, total: int) -> float:
+    """Return failure rate rounded to 4 decimals."""
+    if total <= 0:
+        return 0.0
+    return round(down_count / total, 4)
+
+
 def generate_alert_id() -> str:
     """Generate a unique alert ID."""
     return f"alert-{uuid.uuid4().hex[:8]}"
